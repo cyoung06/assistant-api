@@ -69,7 +69,8 @@ class McpServerConfig {
                 (backlog, todo, in_progress, done, canceled), due dates and projects (usually courses). To add
                 something, use send_to_triage: it waits in the user's Triage until they accept it.
                 The drive (project folders, PLMS course files, notes, notebooks) can be read, not changed:
-                list_files, find_files and read_file.
+                list_files, find_files and read_file. read_file gives a PDF or other non-text file as a
+                short-lived link: open it right away to read the file.
                 """.trimIndent(),
             )
             .capabilities(McpSchema.ServerCapabilities.builder().tools(true).build())
@@ -228,7 +229,7 @@ class McpTools(
         ) { a -> files.find(a["query"].toString()) },
         tool(
             m, "read_file", "Read a file",
-            "A file's text: text files (notes, LaTeX, code, CSV, …) as they are, PDFs (slides, notebooks) as their text page by page. Long files come in parts: read again with the offset it gives.",
+            "A file: text files (notes, LaTeX, code, CSV, …) as their text (long ones in parts: read again with the offset it gives); anything else (PDFs such as slides and notebooks, images, …) as a link that works for a few minutes: open it to read the file.",
             """{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","description":"Where to start, in characters (from a previous answer)"}},"required":["path"]}""",
             readOnly = true,
         ) { a -> files.read(a["path"].toString(), (a["offset"] as? Number)?.toInt() ?: 0) },

@@ -26,6 +26,13 @@ data class AppProperties(
         val password: String = "",
         /** How often project folders are checked against the projects. */
         val folderInterval: Duration = Duration.ofMinutes(2),
+        /**
+         * Where the internet reaches the public API (the public ingress, e.g. https://assistant.syeyoung.dev):
+         * short-lived links to single files (for ChatGPT to read) start with it. Empty: no such links.
+         */
+        val linkUrl: String = "",
+        /** How long such a link works. */
+        val linkLifetime: Duration = Duration.ofMinutes(10),
     ) {
         val enabled get() = url.isNotBlank() && password.isNotBlank()
     }

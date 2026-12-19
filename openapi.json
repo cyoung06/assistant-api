@@ -3591,6 +3591,49 @@
         "tags" : [ "public-controller" ]
       }
     },
+    "/api/v1/public/files/{token}/{name}" : {
+      "get" : {
+        "operationId" : "linkedFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DataBuffer"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "file-link-controller" ]
+      }
+    },
     "/api/v1/public/projects" : {
       "get" : {
         "operationId" : "publicProjects",

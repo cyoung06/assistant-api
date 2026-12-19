@@ -1,45 +1,59 @@
 package com.syeyoung.assistant
 
+import com.syeyoung.assistant.config.AppProperties
+import com.syeyoung.assistant.mcp.FileLinks
 import com.syeyoung.assistant.mcp.McpFiles
-import org.apache.pdfbox.pdmodel.PDDocument
-import org.apache.pdfbox.pdmodel.PDPage
-import org.apache.pdfbox.pdmodel.PDPageContentStream
-import org.apache.pdfbox.pdmodel.font.PDType1Font
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.io.ByteArrayOutputStream
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
 
-/** What ChatGPT gets from a drive file: text as it is, PDFs as text, nothing else; long text in parts. */
+/** What ChatGPT gets from a drive file: text files as text (in parts), anything else as a short-lived link. */
 class McpFilesTest {
-    private fun pdf(vararg pages: String): ByteArray = PDDocument().use { doc ->
-        for (text in pages) {
-            val page = PDPage().also(doc::addPage)
-            PDPageContentStream(doc, page).use { c ->
-                c.beginText()
-                c.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 12f)
-                c.newLineAtOffset(72f, 700f)
-                c.showText(text)
-                c.endText()
-            }
-        }
-        ByteArrayOutputStream().also { doc.save(it) }.toByteArray()
+    private class MovableClock(var now: Instant) : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId?) = this
+        override fun instant() = now
+    }
+
+    private val clock = MovableClock(Instant.parse("2026-12-20T00:00:00Z"))
+    private fun links(url: String = "https://assistant.example") =
+        FileLinks(AppProperties(drive = AppProperties.Drive(linkUrl = url, linkLifetime = Duration.ofMinutes(10))), clock)
+
+    @Test
+    fun `text files are read as text, everything else goes by link`() {
+        assertThat(McpFiles.isText("Projects/확률/Notes/hw3.md")).isTrue()
+        assertThat(McpFiles.isText("a/report.TEX")).isTrue()
+        assertThat(McpFiles.isText("a/week 1.pdf")).isFalse()
+        assertThat(McpFiles.isText("a/photo.jpg")).isFalse()
     }
 
     @Test
-    fun `text files are read as they are, PDFs page by page, anything else not at all`() {
-        assertThat(McpFiles.text("Projects/확률/Notes/hw3.md", "application/octet-stream", "# HW3\n확률".toByteArray()))
-            .isEqualTo("# HW3\n확률")
-        assertThat(McpFiles.text("a/report.tex", null, "\\section{A}".toByteArray())).isEqualTo("\\section{A}")
-        assertThat(McpFiles.text("a/data", "text/csv; charset=utf-8", "x,y".toByteArray())).isEqualTo("x,y")
+    fun `a link opens its one file until it expires, and nothing forged or changed opens anything`() {
+        val links = links()
+        val link = links.link("Projects/확률/Course files/week 1.pdf")!!
+        assertThat(link).startsWith("https://assistant.example/api/v1/public/files/").endsWith("/week%201.pdf")
+        val token = link.removePrefix("https://assistant.example/api/v1/public/files/").substringBefore('/')
+        assertThat(links.open(token)).isEqualTo("Projects/확률/Course files/week 1.pdf")
 
-        assertThat(McpFiles.text("a/week 1.pdf", "application/pdf", pdf("Bayes rule", "Markov chains")))
-            .isEqualTo("--- page 1 ---\nBayes rule\n--- page 2 ---\nMarkov chains")
+        // Another file's path with this signature, a changed expiry, another process's key: nothing.
+        val (path, until, sig) = token.split('.')
+        val other = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("Projects/secret.pdf".toByteArray())
+        assertThat(links.open("$other.$until.$sig")).isNull()
+        assertThat(links.open("$path.${until.toLong() + 3600}.$sig")).isNull()
+        assertThat(links().open(token)).isNull()
+        assertThat(links.open("garbage")).isNull()
 
-        assertThat(McpFiles.text("a/photo.jpg", "image/jpeg", byteArrayOf(-1, -40, -1))).isNull()
-        // A "text" file that is really binary.
-        assertThat(McpFiles.text("a/x.txt", "text/plain", byteArrayOf(65, 0, 66))).isNull()
+        clock.now = clock.now.plus(Duration.ofMinutes(10))
+        assertThat(links.open(token)).isNull()
+    }
+
+    @Test
+    fun `without a public URL there are no links`() {
+        assertThat(links(url = "").link("a/b.pdf")).isNull()
     }
 
     @Test

@@ -21,6 +21,8 @@ class PublicApiTest : ApiTestBase() {
         client.get().uri("/api/v1/public-tokens").header(entry, "public").exchange().expectStatus().isNotFound
         client.get().uri("/api/v1/public/../tasks").header(entry, "public").exchange().expectStatus().isNotFound
         client.get().uri("/api/v1/public/projects").header(entry, "public").exchange().expectStatus().isUnauthorized
+        // A file link that isn't one of ours opens nothing.
+        client.get().uri("/api/v1/public/files/forged.0.x/a.pdf").header(entry, "public").exchange().expectStatus().isNotFound
         // On the tailnet everything stays reachable.
         client.get().uri("/api/v1/tasks").exchange().expectStatus().isOk
     }
