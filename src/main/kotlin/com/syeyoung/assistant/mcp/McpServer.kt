@@ -42,8 +42,8 @@ import java.util.UUID
 
 /**
  * An MCP server for ChatGPT (through OpenAI's Secure MCP Tunnel, from inside the cluster): read
- * tasks, projects, events and Triage, search references, and send things to Triage, where they wait
- * for the user to accept. It changes nothing else; it is not served on the public host or the
+ * tasks, projects, events, Triage and the drive's files, search references, and send things to Triage,
+ * where they wait for the user to accept. It changes nothing else; it is not served on the public host or the
  * tailnet (the web server doesn't pass /mcp on).
  */
 @Configuration
@@ -68,6 +68,8 @@ class McpServerConfig {
                 The user's own task and calendar app (a POSTECH student). Tasks have numbers (#12), statuses
                 (backlog, todo, in_progress, done, canceled), due dates and projects (usually courses). To add
                 something, use send_to_triage: it waits in the user's Triage until they accept it.
+                The drive (project folders, PLMS course files, notes, notebooks) can be read, not changed:
+                list_files, find_files and read_file.
                 """.trimIndent(),
             )
             .capabilities(McpSchema.ServerCapabilities.builder().tools(true).build())
@@ -116,6 +118,7 @@ class McpTools(
     private val calendar: CalendarService,
     private val refs: RefService,
     private val triage: TriageService,
+    private val files: McpFiles,
     private val clock: Clock,
     private val props: AppProperties,
 ) {
@@ -212,6 +215,23 @@ class McpTools(
             val input = triage.submit(SubmitRequest(source = "chatgpt", text = a["text"].toString().take(20_000), title = (a["title"] as? String).orEmpty()))
             "Sent to Triage (\"${input.title}\"). The user will see the suggestions there and accept the ones they want."
         },
+        tool(
+            m, "list_files", "List files",
+            "What's in a folder of the drive (path from its root, e.g. \"Projects/확률및통계/\"; empty for the root): folders end with \"/\", files have their size and when they changed.",
+            """{"type":"object","properties":{"path":{"type":"string"}}}""",
+            readOnly = true,
+        ) { a -> files.list((a["path"] as? String).orEmpty()) },
+        tool(
+            m, "find_files", "Find files", "Files and notes in the project folders whose name contains a text, newest first.",
+            """{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}""",
+            readOnly = true,
+        ) { a -> files.find(a["query"].toString()) },
+        tool(
+            m, "read_file", "Read a file",
+            "A file's text: text files (notes, LaTeX, code, CSV, …) as they are, PDFs (slides, notebooks) as their text page by page. Long files come in parts: read again with the offset it gives.",
+            """{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","description":"Where to start, in characters (from a previous answer)"}},"required":["path"]}""",
+            readOnly = true,
+        ) { a -> files.read(a["path"].toString(), (a["offset"] as? Number)?.toInt() ?: 0) },
     )
 
     private fun line(t: TaskResponse, projects: Map<UUID, String>) = listOfNotNull(

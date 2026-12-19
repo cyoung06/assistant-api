@@ -38,7 +38,7 @@ class McpTest : ApiTestBase() {
 
         @Suppress("UNCHECKED_CAST")
         val tools = ((rpc("tools/list")["result"] as Map<String, Any?>)["tools"] as List<Map<String, Any?>>).map { it["name"] }
-        assertThat(tools).containsExactlyInAnyOrder("list_tasks", "get_task", "list_projects", "list_events", "search", "list_triage", "send_to_triage")
+        assertThat(tools).containsExactlyInAnyOrder("list_tasks", "get_task", "list_projects", "list_events", "search", "list_triage", "send_to_triage", "list_files", "find_files", "read_file")
 
         val course = post("/api/v1/projects", mapOf("name" to "확률및통계"))
         post("/api/v1/tasks", mapOf("title" to "HW7", "projectId" to course["id"], "due" to mapOf("date" to "2026-10-20", "time" to "23:59"), "description" to "Problems 1–5"))
